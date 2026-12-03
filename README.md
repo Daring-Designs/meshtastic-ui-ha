@@ -275,6 +275,10 @@ ha_frontend/                               custom_components/meshtastic_ui/
 
 The frontend is built with [Lit](https://lit.dev/) web components. The backend communicates with the radio through the [meshtastic](https://pypi.org/project/meshtastic/) Python library, with all blocking calls wrapped in `async_add_executor_job()`. Frontend and backend communicate exclusively via Home Assistant's WebSocket API.
 
+## Contributing
+
+Bug reports, pre-release testing, translations and pull requests are all welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report a problem, set up a development environment and test a change.
+
 ## License
 
 MIT
