@@ -1990,7 +1990,7 @@ export class MeshMapTab extends LitElement {
         }
         .map-element { width: 100%; height: 100%; }
         .map-info-badge {
-          position: absolute; top: 10px; right: 10px; z-index: 1000;
+          position: absolute; bottom: 10px; left: 10px; z-index: 1000;
           background: var(--card-background-color);
           border: 1px solid var(--divider-color);
           border-radius: 8px; padding: 6px 12px;
@@ -2041,6 +2041,7 @@ export class MeshMapTab extends LitElement {
           }
           .map-filter-panel { top: 10px; left: 50px; }
           .map-info-badge {
+            top: 10px; right: 10px; bottom: auto; left: auto;
             font-size: 11px; padding: 4px 8px;
           }
         }
