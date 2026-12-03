@@ -18,6 +18,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from .connection import ConnectionState, ConnectionType, MeshtasticConnection
 from .const import (
     CONF_CONNECTION_TYPE,
+    CONF_AUTO_REQUEST_NODEINFO,
     CONF_MONITORED_NODES,
     CONF_SERIAL_DEV_PATH,
     CONF_TCP_HOSTNAME,
@@ -524,7 +525,11 @@ def _register_radio_callbacks(
 
             # Auto-request node info for nameless nodes (with cooldown).
             existing = store.get_nodes().get(sender_id, {})
-            if not existing.get("name"):
+            entry = hass.config_entries.async_get_entry(entry_id)
+            auto_request = entry is not None and entry.options.get(
+                CONF_AUTO_REQUEST_NODEINFO, False
+            )
+            if auto_request and not existing.get("name"):
                 now = time.time()
                 cooldowns = ed.get("nodeinfo_cooldowns", {})
                 last_req = cooldowns.get(sender_id, 0)

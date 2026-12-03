@@ -20,6 +20,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.meshtastic_ui.const import (
+    CONF_AUTO_REQUEST_NODEINFO,
     CONF_MONITORED_NODES,
     DOMAIN,
     EVENT_DELIVERY_STATUS,
@@ -195,6 +196,14 @@ async def test_options_flow_saves_monitored_nodes(
         result["flow_id"], {CONF_MONITORED_NODES: [REMOTE_ID.upper().replace("!A", "!a")]}
     )
     assert entry.options[CONF_MONITORED_NODES] == [REMOTE_ID]
+    assert entry.options[CONF_AUTO_REQUEST_NODEINFO] is False
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_MONITORED_NODES: [REMOTE_ID], CONF_AUTO_REQUEST_NODEINFO: True},
+    )
+    assert entry.options[CONF_AUTO_REQUEST_NODEINFO] is True
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
@@ -427,3 +436,32 @@ async def test_non_admin_cannot_transmit(
             context=Context(user_id=hass_read_only_user.id),
         )
     radio.async_send_text.assert_not_awaited()
+
+
+# ---------------------------------------------------------------------------
+# Auto node-info requests
+# ---------------------------------------------------------------------------
+
+NAMELESS_PACKET = {
+    "fromId": "!0badcafe",
+    "from": 0x0BADCAFE,
+    "decoded": {"portnum": "POSITION_APP", "position": {}},
+}
+
+
+async def test_nameless_node_gets_nodeinfo_request_when_enabled(
+    hass: HomeAssistant, radio: MagicMock
+) -> None:
+    await _setup(hass, radio, options={CONF_AUTO_REQUEST_NODEINFO: True})
+    _packet_callback(radio)(dict(NAMELESS_PACKET))
+    await hass.async_block_till_done()
+    radio.async_request_nodeinfo.assert_awaited_once_with("!0badcafe")
+
+
+async def test_auto_nodeinfo_request_is_off_by_default(
+    hass: HomeAssistant, radio: MagicMock
+) -> None:
+    await _setup(hass, radio)
+    _packet_callback(radio)(dict(NAMELESS_PACKET))
+    await hass.async_block_till_done()
+    radio.async_request_nodeinfo.assert_not_awaited()

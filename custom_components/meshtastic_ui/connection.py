@@ -427,8 +427,10 @@ class MeshtasticConnection:
     async def async_request_nodeinfo(self, destination_id: str) -> None:
         """Request node info from a remote node (non-blocking).
 
-        Sends an empty User proto with wantResponse=True so the remote
-        node replies with its own NODEINFO_APP packet.
+        Sends our own User info with wantResponse=True, as the firmware
+        and the phone apps do, so the remote node replies with its
+        NODEINFO_APP packet. An empty User would make receivers (and MQTT
+        map sites) overwrite our name and hardware with blanks.
         """
         if self._interface is None:
             raise RuntimeError("Not connected to radio")
@@ -436,9 +438,15 @@ class MeshtasticConnection:
         iface = self._interface
 
         def _request() -> None:
+            from google.protobuf import json_format
             from meshtastic.protobuf import mesh_pb2, portnums_pb2
 
-            user = mesh_pb2.User()
+            my_user = iface.getMyUser()
+            if not my_user:
+                raise RuntimeError("Own node info is not loaded yet")
+            user = json_format.ParseDict(
+                my_user, mesh_pb2.User(), ignore_unknown_fields=True
+            )
             iface.sendData(
                 user,
                 destination_id,
