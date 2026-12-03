@@ -41,7 +41,12 @@ from .const import (
 from .entity import monitored_node_ids, node_device_identifier
 from .frontend import async_register_panel, async_unregister_panel
 from .services import async_setup_services
-from .store import MeshtasticUiStore, TimeSeriesStore, normalize_node_id
+from .store import (
+    MeshtasticUiStore,
+    TimeSeriesStore,
+    normalize_node_id,
+    traceroute_snr_to_db,
+)
 from .telemetry import extract_telemetry
 from .websocket_api import async_register_websocket_api
 
@@ -863,8 +868,9 @@ def _handle_traceroute(
         "to": to_id,
         "route": route_ids,
         "route_back": route_back_ids,
-        "snr_towards": list(snr_towards),
-        "snr_back": list(snr_back),
+        "snr_towards": traceroute_snr_to_db(snr_towards),
+        "snr_back": traceroute_snr_to_db(snr_back),
+        "snr_db": True,
     }
 
     # Store keyed by the responding node (destination of the traceroute).
