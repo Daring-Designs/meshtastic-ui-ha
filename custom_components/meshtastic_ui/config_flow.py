@@ -330,7 +330,7 @@ class MeshtasticUiOptionsFlow(OptionsFlow):
                         **self.config_entry.options,
                         CONF_MONITORED_NODES: sorted({node_id.lower() for node_id in selected}),
                         CONF_AUTO_REQUEST_NODEINFO: user_input.get(
-                            CONF_AUTO_REQUEST_NODEINFO, True
+                            CONF_AUTO_REQUEST_NODEINFO, False
                         ),
                     }
                 )
@@ -380,7 +380,7 @@ class MeshtasticUiOptionsFlow(OptionsFlow):
                     vol.Optional(
                         CONF_AUTO_REQUEST_NODEINFO,
                         default=self.config_entry.options.get(
-                            CONF_AUTO_REQUEST_NODEINFO, True
+                            CONF_AUTO_REQUEST_NODEINFO, False
                         ),
                     ): bool,
                 }

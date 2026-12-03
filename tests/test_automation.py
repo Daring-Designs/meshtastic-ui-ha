@@ -196,14 +196,14 @@ async def test_options_flow_saves_monitored_nodes(
         result["flow_id"], {CONF_MONITORED_NODES: [REMOTE_ID.upper().replace("!A", "!a")]}
     )
     assert entry.options[CONF_MONITORED_NODES] == [REMOTE_ID]
-    assert entry.options[CONF_AUTO_REQUEST_NODEINFO] is True
+    assert entry.options[CONF_AUTO_REQUEST_NODEINFO] is False
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_MONITORED_NODES: [REMOTE_ID], CONF_AUTO_REQUEST_NODEINFO: False},
+        {CONF_MONITORED_NODES: [REMOTE_ID], CONF_AUTO_REQUEST_NODEINFO: True},
     )
-    assert entry.options[CONF_AUTO_REQUEST_NODEINFO] is False
+    assert entry.options[CONF_AUTO_REQUEST_NODEINFO] is True
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
@@ -449,19 +449,19 @@ NAMELESS_PACKET = {
 }
 
 
-async def test_nameless_node_gets_nodeinfo_request(
+async def test_nameless_node_gets_nodeinfo_request_when_enabled(
     hass: HomeAssistant, radio: MagicMock
 ) -> None:
-    await _setup(hass, radio)
+    await _setup(hass, radio, options={CONF_AUTO_REQUEST_NODEINFO: True})
     _packet_callback(radio)(dict(NAMELESS_PACKET))
     await hass.async_block_till_done()
     radio.async_request_nodeinfo.assert_awaited_once_with("!0badcafe")
 
 
-async def test_auto_nodeinfo_request_can_be_turned_off(
+async def test_auto_nodeinfo_request_is_off_by_default(
     hass: HomeAssistant, radio: MagicMock
 ) -> None:
-    await _setup(hass, radio, options={CONF_AUTO_REQUEST_NODEINFO: False})
+    await _setup(hass, radio)
     _packet_callback(radio)(dict(NAMELESS_PACKET))
     await hass.async_block_till_done()
     radio.async_request_nodeinfo.assert_not_awaited()

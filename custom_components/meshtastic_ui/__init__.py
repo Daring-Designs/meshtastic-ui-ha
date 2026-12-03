@@ -521,8 +521,8 @@ def _register_radio_callbacks(
             # Auto-request node info for nameless nodes (with cooldown).
             existing = store.get_nodes().get(sender_id, {})
             entry = hass.config_entries.async_get_entry(entry_id)
-            auto_request = entry is None or entry.options.get(
-                CONF_AUTO_REQUEST_NODEINFO, True
+            auto_request = entry is not None and entry.options.get(
+                CONF_AUTO_REQUEST_NODEINFO, False
             )
             if auto_request and not existing.get("name"):
                 now = time.time()

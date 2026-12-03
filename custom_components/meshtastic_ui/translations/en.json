@@ -46,7 +46,7 @@
           "auto_request_nodeinfo": "Ask unnamed nodes for their name"
         },
         "data_description": {
-          "auto_request_nodeinfo": "When a node without a name is heard, send it one node-info request (at most once an hour per node). Turn this off to save airtime; names then arrive with each node's own periodic broadcast."
+          "auto_request_nodeinfo": "When a node without a name is heard, send it one node-info request (at most once an hour per node). Off by default to save airtime; names then arrive with each node's own periodic broadcast."
         }
       }
     },
