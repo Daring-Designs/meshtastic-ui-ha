@@ -881,6 +881,7 @@ export default {
       hint: "Nodes will appear as they communicate on the mesh.",
       no_matches: "No nodes match the current filters"
     },
+    count: "Showing {shown} of {total} nodes",
     favorite: {
       add: "Add to favorites",
       remove: "Remove from favorites"
@@ -946,7 +947,8 @@ export default {
       routes: "Routes",
       routes_count: "Routes ({count})",
       hide_mqtt: "Hide MQTT",
-      hide_mqtt_title: "Hide nodes only heard via MQTT"
+      hide_mqtt_title: "Hide nodes only heard via MQTT",
+      filters_count: "Filters ({count})"
     },
     search_placeholder: "Find node…",
     search_not_found: "No node with a position matches",
