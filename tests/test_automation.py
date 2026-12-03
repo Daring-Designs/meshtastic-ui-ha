@@ -82,6 +82,19 @@ def _packet_callback(radio: MagicMock):
     return radio.register_message_callback.call_args[0][0]
 
 
+def _device(hass: HomeAssistant, entry: MockConfigEntry, identifier: str):
+    """Look up one of the entry's devices by its identifier.
+
+    Newer Home Assistant releases replace async_get_device with a per-entry
+    lookup and refuse the old call from test code.
+    """
+    registry = dr.async_get(hass)
+    lookup = getattr(registry, "async_get_device_by_identifier", None)
+    if lookup is not None:
+        return lookup((DOMAIN, identifier), entry.entry_id)
+    return registry.async_get_device(identifiers={(DOMAIN, identifier)})
+
+
 def _entity_id(hass: HomeAssistant, platform: str, unique_id: str) -> str | None:
     return er.async_get(hass).async_get_entity_id(platform, DOMAIN, unique_id)
 
@@ -103,7 +116,7 @@ async def test_local_radio_entities(hass: HomeAssistant, radio: MagicMock) -> No
     connected = _entity_id(hass, "binary_sensor", f"{prefix}_connected")
     assert hass.states.get(connected).state == "on"
 
-    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+    device = _device(hass, entry, entry.entry_id)
     assert device.model == "HELTEC_V3"
     assert device.serial_number == LOCAL_ID
 
@@ -117,9 +130,7 @@ async def test_monitored_node_gets_device_and_live_telemetry(
     entry = await _setup(hass, radio, {CONF_MONITORED_NODES: [REMOTE_ID]})
     prefix = f"{DOMAIN}_{entry.entry_id}_{REMOTE_ID}"
 
-    device = dr.async_get(hass).async_get_device(
-        identifiers={(DOMAIN, node_device_identifier(entry.entry_id, REMOTE_ID))}
-    )
+    device = _device(hass, entry, node_device_identifier(entry.entry_id, REMOTE_ID))
     assert device.name == "Isberget"
     assert hass.states.get(_entity_id(hass, "sensor", f"{prefix}_battery")).state == "76"
     # No environment reading yet, so no empty temperature entity.
@@ -168,13 +179,13 @@ async def test_unmonitoring_node_removes_its_device(
     hass: HomeAssistant, radio: MagicMock
 ) -> None:
     entry = await _setup(hass, radio, {CONF_MONITORED_NODES: [REMOTE_ID]})
-    identifiers = {(DOMAIN, node_device_identifier(entry.entry_id, REMOTE_ID))}
-    assert dr.async_get(hass).async_get_device(identifiers=identifiers) is not None
+    identifier = node_device_identifier(entry.entry_id, REMOTE_ID)
+    assert _device(hass, entry, identifier) is not None
 
     hass.config_entries.async_update_entry(entry, options={CONF_MONITORED_NODES: []})
     await hass.async_block_till_done()
 
-    assert dr.async_get(hass).async_get_device(identifiers=identifiers) is None
+    assert _device(hass, entry, identifier) is None
     assert _entity_id(hass, "sensor", f"{DOMAIN}_{entry.entry_id}_{REMOTE_ID}_battery") is None
 
     # Picking it again brings the entities back.
@@ -366,11 +377,8 @@ async def test_delivery_status_event(hass: HomeAssistant, radio: MagicMock) -> N
 
 async def test_device_triggers(hass: HomeAssistant, radio: MagicMock) -> None:
     entry = await _setup(hass, radio, {CONF_MONITORED_NODES: [REMOTE_ID]})
-    device_registry = dr.async_get(hass)
-    radio_device = device_registry.async_get_device(identifiers={(DOMAIN, entry.entry_id)})
-    node_device = device_registry.async_get_device(
-        identifiers={(DOMAIN, node_device_identifier(entry.entry_id, REMOTE_ID))}
-    )
+    radio_device = _device(hass, entry, entry.entry_id)
+    node_device = _device(hass, entry, node_device_identifier(entry.entry_id, REMOTE_ID))
 
     radio_triggers = await async_get_device_automations(
         hass, DeviceAutomationType.TRIGGER, radio_device.id

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -16,6 +17,16 @@ from custom_components.meshtastic_ui.const import (
     DEFAULT_TCP_PORT,
     DOMAIN,
 )
+
+
+@pytest.fixture(autouse=True)
+def mock_setup_entry():
+    """Mock async_setup_entry to prevent running real connection setup during config flow tests."""
+    with patch(
+        "custom_components.meshtastic_ui.async_setup_entry",
+        return_value=True,
+    ):
+        yield
 
 
 async def test_user_step_shows_form(hass: HomeAssistant):

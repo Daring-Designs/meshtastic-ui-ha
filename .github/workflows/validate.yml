@@ -35,3 +35,31 @@ jobs:
         uses: "hacs/action@main"
         with:
           category: "integration"
+
+  tests:
+    name: "Tests"
+    runs-on: "ubuntu-latest"
+    permissions:
+      contents: "read"
+    steps:
+      - name: "Checkout the repository"
+        uses: "actions/checkout@v4"
+
+      - name: "Set up Python"
+        uses: "actions/setup-python@v5"
+        with:
+          python-version: "3.14"
+          cache: "pip"
+          cache-dependency-path: "pyproject.toml"
+
+      - name: "Install test dependencies"
+        run: "pip install -e '.[test]'"
+
+      - name: "Run pytest"
+        run: "pytest"
+
+      - name: "Syntax-check the frontend"
+        run: |
+          for file in custom_components/meshtastic_ui/ha_frontend/*.js custom_components/meshtastic_ui/ha_frontend/locales/*.js; do
+            node --check "$file"
+          done
