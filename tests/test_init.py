@@ -243,8 +243,8 @@ class TestHandleTraceroute:
                 "traceroute": {
                     "route": [100, 200],
                     "routeBack": [200, 100],
-                    "snrTowards": [10.0, 8.0],
-                    "snrBack": [9.0, 7.0],
+                    "snrTowards": [45, -128],
+                    "snrBack": [23, -6],
                 },
             },
             "fromId": "!aabbccdd",
@@ -256,6 +256,8 @@ class TestHandleTraceroute:
         result = store.get_traceroute("!aabbccdd")
         assert result is not None
         assert result["route"] == ["!00000064", "!000000c8"]
+        assert result["snr_towards"] == [11.25, None]
+        assert result["snr_back"] == [5.75, -1.5]
         assert len(received) == 1
 
     async def test_missing_ids_skipped(self, hass: HomeAssistant, store: MeshtasticUiStore, hass_data: dict):

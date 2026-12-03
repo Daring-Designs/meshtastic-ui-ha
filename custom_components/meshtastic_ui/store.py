@@ -49,6 +49,16 @@ def normalize_node_id(node_id: str | None) -> str:
         return node_id
 
 
+def traceroute_snr_to_db(raw: list[Any]) -> list[float | None]:
+    """Convert traceroute SNR values from the wire format to dB.
+
+    The radio reports them in quarter-dB steps, with -128 for unknown.
+    """
+    return [
+        None if value is None or value == -128 else value / 4 for value in raw
+    ]
+
+
 class MeshtasticUiStore:
     """Persistent store for messages and node data."""
 
@@ -171,6 +181,12 @@ class MeshtasticUiStore:
 
         # Restore traceroutes.
         self._traceroutes = data.get("traceroutes", {})
+        # Traceroutes saved before #96 hold raw quarter-dB SNR values.
+        for traceroute in self._traceroutes.values():
+            if not traceroute.get("snr_db"):
+                for key in ("snr_towards", "snr_back"):
+                    traceroute[key] = traceroute_snr_to_db(traceroute.get(key) or [])
+                traceroute["snr_db"] = True
 
         # Restore the replay-protection history.
         self._seen_messages.extend(data.get("seen_messages", []))

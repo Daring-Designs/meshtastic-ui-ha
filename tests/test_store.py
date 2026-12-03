@@ -295,6 +295,19 @@ class TestTraceroutes:
     def test_get_nonexistent_returns_none(self, store: MeshtasticUiStore):
         assert store.get_traceroute("!00") is None
 
+    async def test_saved_raw_snr_converted_once(self, store: MeshtasticUiStore):
+        saved = {
+            "traceroutes": {
+                "!aa": {"snr_towards": [45, -128], "snr_back": [23]},
+                "!bb": {"snr_towards": [11.25], "snr_back": [], "snr_db": True},
+            }
+        }
+        store._store.async_load.return_value = saved
+        await store.async_load()
+        assert store.get_traceroute("!aa")["snr_towards"] == [11.25, None]
+        assert store.get_traceroute("!aa")["snr_back"] == [5.75]
+        assert store.get_traceroute("!bb")["snr_towards"] == [11.25]
+
     def test_normalizes_id(self, store: MeshtasticUiStore):
         store.set_traceroute("2864434397", {"from": "!aabbccdd", "route": []})
         assert store.get_traceroute("!aabbccdd") is not None
