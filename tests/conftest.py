@@ -5,6 +5,10 @@ from __future__ import annotations
 from collections import deque
 from unittest.mock import AsyncMock, MagicMock, patch
 
+# Importing meshtastic starts its "publishing" daemon thread. Do it before any
+# test runs, or the first test to import it fails Home Assistant's check for
+# threads left behind.
+import meshtastic  # noqa: F401
 import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry

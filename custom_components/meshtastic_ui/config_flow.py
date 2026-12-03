@@ -24,6 +24,7 @@ from homeassistant.helpers.selector import (
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .const import (
+    CONF_AUTO_REQUEST_NODEINFO,
     CONF_CONNECTION_TYPE,
     CONF_MONITORED_NODES,
     CONF_SERIAL_DEV_PATH,
@@ -328,6 +329,9 @@ class MeshtasticUiOptionsFlow(OptionsFlow):
                     data={
                         **self.config_entry.options,
                         CONF_MONITORED_NODES: sorted({node_id.lower() for node_id in selected}),
+                        CONF_AUTO_REQUEST_NODEINFO: user_input.get(
+                            CONF_AUTO_REQUEST_NODEINFO, True
+                        ),
                     }
                 )
             errors[CONF_MONITORED_NODES] = "invalid_node_id"
@@ -373,6 +377,12 @@ class MeshtasticUiOptionsFlow(OptionsFlow):
                             mode=SelectSelectorMode.DROPDOWN,
                         )
                     ),
+                    vol.Optional(
+                        CONF_AUTO_REQUEST_NODEINFO,
+                        default=self.config_entry.options.get(
+                            CONF_AUTO_REQUEST_NODEINFO, True
+                        ),
+                    ): bool,
                 }
             ),
             errors=errors,
