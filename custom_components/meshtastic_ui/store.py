@@ -25,16 +25,6 @@ from .const import (
 )
 
 
-def traceroute_snr_to_db(raw: list[Any]) -> list[float | None]:
-    """Convert traceroute SNR values from the wire format to dB.
-
-    The radio reports them in quarter-dB steps, with -128 for unknown.
-    """
-    return [
-        None if value is None or value == -128 else value / 4 for value in raw
-    ]
-
-
 def normalize_node_id(node_id: str | None) -> str:
     """Normalize a node ID to the !hex format.
 
@@ -50,6 +40,16 @@ def normalize_node_id(node_id: str | None) -> str:
         return f"!{num:08x}"
     except (ValueError, OverflowError):
         return node_id
+
+
+def traceroute_snr_to_db(raw: list[Any]) -> list[float | None]:
+    """Convert traceroute SNR values from the wire format to dB.
+
+    The radio reports them in quarter-dB steps, with -128 for unknown.
+    """
+    return [
+        None if value is None or value == -128 else value / 4 for value in raw
+    ]
 
 
 class MeshtasticUiStore:
