@@ -961,6 +961,15 @@ class MeshtasticUiPanel extends LitElement {
         box-sizing: border-box;
       }
 
+      /* Text on the accent color must contrast with it. Some themes pair a pale
+         accent with pale --text-primary-color, so pick dark or white from the
+         accent's lightness. Older browsers keep the theme's own color. */
+      @supports (color: oklch(from red clamp(0.2, (0.75 - l) * 1000, 1) 0 0)) {
+        :host {
+          --text-primary-color: oklch(from var(--primary-color) clamp(0.2, (0.75 - l) * 1000, 1) 0 0);
+        }
+      }
+
       .tabs {
         display: flex;
         align-items: center;

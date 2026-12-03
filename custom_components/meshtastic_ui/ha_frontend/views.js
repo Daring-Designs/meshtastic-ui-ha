@@ -729,13 +729,13 @@ export class MeshMessagesTab extends LitElement {
           color: var(--text-primary-color);
           border-bottom-right-radius: 4px;
         }
-        .chat-bubble.outgoing .sender { color: rgba(255,255,255,0.7); }
+        .chat-bubble.outgoing .sender { color: inherit; opacity: 0.75; }
         .chat-bubble .sender-link {
           display: block; background: none; border: none; padding: 0;
           font-family: inherit; text-align: left; cursor: pointer;
         }
         .chat-bubble .sender-link:hover { text-decoration: underline; }
-        .chat-bubble.outgoing .time { color: rgba(255,255,255,0.6); }
+        .chat-bubble.outgoing .time { color: inherit; opacity: 0.7; }
 
         .encryption-badge {
           display: inline-block; font-size: 10px;
@@ -749,7 +749,7 @@ export class MeshMessagesTab extends LitElement {
           font-size: 10px; font-weight: 700; margin-left: auto;
           line-height: 1;
         }
-        .conversation-item.active .conv-badge { background: rgba(255,255,255,0.3); }
+        .conversation-item.active .conv-badge { background: rgba(127,127,127,0.35); color: inherit; }
         .conversation-item { display: flex; align-items: center; gap: 6px; }
         .conv-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .conv-clear {
@@ -846,7 +846,7 @@ export class MeshMessagesTab extends LitElement {
           max-width: 250px;
         }
         .chat-bubble.outgoing .quoted-reply {
-          border-left-color: rgba(255,255,255,0.5);
+          border-left-color: currentColor;
         }
         .quoted-reply .quoted-sender { font-weight: 600; }
 
