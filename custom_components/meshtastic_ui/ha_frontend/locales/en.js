@@ -948,7 +948,7 @@ export default {
       routes_count: "Routes ({count})",
       hide_mqtt: "Hide MQTT",
       hide_mqtt_title: "Hide nodes only heard via MQTT",
-      last_heard_title: "Only show nodes heard within this time"
+      filters_count: "Filters ({count})"
     },
     search_placeholder: "Find node…",
     search_not_found: "No node with a position matches",

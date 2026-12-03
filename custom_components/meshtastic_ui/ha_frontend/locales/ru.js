@@ -954,7 +954,7 @@ export default {
       routes_count: "Маршруты ({count})",
       hide_mqtt: "Скрыть MQTT",
       hide_mqtt_title: "Скрыть узлы, полученные только через MQTT",
-      last_heard_title: "Показывать только узлы, услышанные за это время"
+      filters_count: "Фильтры ({count})"
     },
     search_placeholder: "Найти узел…",
     search_not_found: "Нет узла с координатами по запросу",
