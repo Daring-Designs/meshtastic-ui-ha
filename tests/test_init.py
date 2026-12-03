@@ -96,9 +96,9 @@ class TestExtractNodeData:
         data = _extract_node_data({"snr": 1.0})
         assert "via_mqtt" not in data
 
-    def test_empty_node(self):
-        data = _extract_node_data({})
-        assert "_last_seen" in data
+    def test_no_last_heard_leaves_last_seen_unset(self):
+        assert "_last_seen" not in _extract_node_data({})
+        assert "_last_seen" not in _extract_node_data({"lastHeard": 0})
 
 
 # ---------------------------------------------------------------------------

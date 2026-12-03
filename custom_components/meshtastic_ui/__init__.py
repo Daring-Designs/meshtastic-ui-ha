@@ -1038,9 +1038,7 @@ def _migrate_entry_unique_id(
 
 def _extract_node_data(node: dict) -> dict[str, Any]:
     """Extract normalized node data from a meshtastic node dict."""
-    data: dict[str, Any] = {
-        "_last_seen": datetime.now(timezone.utc).isoformat(),
-    }
+    data: dict[str, Any] = {}
 
     # User info.
     user = node.get("user", {})
@@ -1070,12 +1068,14 @@ def _extract_node_data(node: dict) -> dict[str, Any]:
         data["hops"] = node["hopsAway"]
     if node.get("viaMqtt") is not None:
         data["via_mqtt"] = node["viaMqtt"]
-    if node.get("lastHeard") is not None:
+    # No lastHeard means the radio never heard the node with a valid clock;
+    # leave _last_seen unset rather than claim it was heard now.
+    if node.get("lastHeard"):
         try:
             data["_last_seen"] = datetime.fromtimestamp(
                 node["lastHeard"], tz=timezone.utc
             ).isoformat()
-        except (OSError, ValueError):
+        except (OSError, OverflowError, ValueError):
             pass
 
     return data
