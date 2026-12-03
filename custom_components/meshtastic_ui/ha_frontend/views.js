@@ -1271,6 +1271,10 @@ export class MeshNodesTab extends LitElement {
         :host { display: block; }
 
         .node-filters { margin-bottom: 16px; }
+        .node-count {
+          margin-top: 8px; font-size: 13px;
+          color: var(--secondary-text-color);
+        }
         .filter-row-main { display: flex; gap: 8px; align-items: center; }
         .search-input {
           flex: 1; padding: 8px 14px;
@@ -1515,6 +1519,12 @@ export class MeshNodesTab extends LitElement {
               </select>
             </div>
           </div>
+        ` : ""}
+        ${Object.keys(this.nodes).length ? html`
+          <div class="node-count">${t("nodes.count", {
+            shown: this._getFilteredAndSortedNodes().length,
+            total: Object.keys(this.nodes).length,
+          })}</div>
         ` : ""}
       </div>
     `;
@@ -1896,6 +1906,7 @@ export class MeshMapTab extends LitElement {
       traceroutes: { type: Object },
       localNodeId: { type: String },
       focusNode: { type: Object },
+      favoriteNodes: { type: Array },
       _waypointDialog: { type: Object },
       _addingWaypoint: { type: Boolean },
     };
@@ -1920,6 +1931,14 @@ export class MeshMapTab extends LitElement {
     this._showNodes = true;
     this._searchMiss = false;
     this._hideMqttNodes = lsGet("meshtastic_map_hide_mqtt") === "1";
+    this.favoriteNodes = [];
+    this._filtersOpen = false;
+    this._filters = { lastHeard: "all", batteryMin: 0, hopsMax: null, favorites: false };
+    try {
+      Object.assign(this._filters, JSON.parse(lsGet("meshtastic-ui:map-filters") || "{}"));
+    } catch {
+      // Unreadable saved filters: keep the defaults.
+    }
     this._showWaypoints = true;
     this._showSnrLines = false;
     this._showTraceroutes = false;
@@ -1994,12 +2013,33 @@ export class MeshMapTab extends LitElement {
           border-color: var(--primary-color);
         }
         .layer-btn:hover { opacity: 0.85; }
+        .map-filter-panel {
+          position: absolute; top: 44px; left: 50px; z-index: 1001;
+          display: flex; gap: 12px; flex-wrap: wrap; padding: 10px 12px;
+          max-width: calc(100% - 70px);
+          background: var(--card-background-color);
+          border: 1px solid var(--divider-color); border-radius: 8px;
+          box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+        .map-filter-panel .filter-group { display: flex; flex-direction: column; gap: 4px; }
+        .map-filter-panel label {
+          font-size: 10px; font-weight: 600; text-transform: uppercase;
+          color: var(--secondary-text-color); letter-spacing: 0.5px;
+        }
+        .map-filter-panel select,
+        .map-filter-panel input {
+          padding: 5px 8px; border: 1px solid var(--divider-color); border-radius: 6px;
+          background: var(--primary-background-color); color: var(--primary-text-color);
+          font-size: 12px; outline: none;
+        }
+        .map-filter-panel input { width: 64px; }
 
         @media (max-width: 768px) {
           .map-controls {
             top: auto; bottom: 10px; left: 10px;
             max-width: calc(100% - 70px);
           }
+          .map-filter-panel { top: 10px; left: 50px; }
           .map-info-badge {
             font-size: 11px; padding: 4px 8px;
           }
@@ -2171,7 +2211,7 @@ export class MeshMapTab extends LitElement {
         }
       }
     }
-    if (changedProps.has("nodes") || changedProps.has("localNodeId")) {
+    if (changedProps.has("nodes") || changedProps.has("localNodeId") || changedProps.has("favoriteNodes")) {
       this._updateNodeLayer();
       this._updateSnrLines();
     }
@@ -2204,13 +2244,13 @@ export class MeshMapTab extends LitElement {
       `;
     }
 
-    const nodesWithPosition = Object.values(this.nodes).filter((n) => {
-      if (this._hideMqttNodes && n.via_mqtt) return false;
+    const filteredNodes = Object.entries(this.nodes).filter(([id, n]) => this._passesMapFilters(id, n));
+    const nodesWithPosition = filteredNodes.filter(([, n]) => {
       const lat = parseFloat(n.latitude);
       const lon = parseFloat(n.longitude);
       return !isNaN(lat) && !isNaN(lon) && !(lat === 0 && lon === 0);
     });
-    const nodesWithout = Object.keys(this.nodes).length - nodesWithPosition.length;
+    const nodesWithout = filteredNodes.length - nodesWithPosition.length;
     const wpCount = Object.keys(this.waypoints || {}).length;
 
     // Count nodes with SNR data + position (for SNR lines label)
@@ -2226,6 +2266,42 @@ export class MeshMapTab extends LitElement {
     return html`
       <div class="map-container ${this._addingWaypoint ? "adding-wp" : ""}">
         <div id="mesh-map" class="map-element"></div>
+        ${this._filtersOpen ? html`
+          <div class="map-filter-panel">
+            <div class="filter-group">
+              <label>${t("nodes.filters.last_heard")}</label>
+              <select .value=${this._filters.lastHeard}
+                @change=${(e) => this._setFilter("lastHeard", e.target.value)}>
+                <option value="all">${t("views.window.all_time")}</option>
+                <option value="1h">${t("views.window.1h")}</option>
+                <option value="6h">${t("views.window.6h")}</option>
+                <option value="24h">${t("views.window.24h")}</option>
+                <option value="7d">${t("views.window.7d")}</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label>${t("nodes.filters.min_battery")}</label>
+              <input type="number" min="0" max="100"
+                .value=${String(this._filters.batteryMin)}
+                @change=${(e) => this._setFilter("batteryMin", parseInt(e.target.value) || 0)} />
+            </div>
+            <div class="filter-group">
+              <label>${t("nodes.filters.max_hops")}</label>
+              <input type="number" min="0" max="10"
+                .value=${this._filters.hopsMax != null ? String(this._filters.hopsMax) : ""}
+                placeholder=${t("nodes.filters.any")}
+                @change=${(e) => this._setFilter("hopsMax", e.target.value !== "" ? parseInt(e.target.value) : null)} />
+            </div>
+            <div class="filter-group">
+              <label>${t("nodes.filters.show")}</label>
+              <select .value=${this._filters.favorites ? "favorites" : "all"}
+                @change=${(e) => this._setFilter("favorites", e.target.value === "favorites")}>
+                <option value="all">${t("nodes.filters.all_nodes")}</option>
+                <option value="favorites">${t("nodes.filters.favorites_only")}</option>
+              </select>
+            </div>
+          </div>
+        ` : ""}
         <div class="map-controls">
           <button class="layer-btn ${this._showNodes ? "active" : ""}"
             @click=${() => this._toggleLayer("nodes")}>${t("map.layers.nodes", { count: nodesWithPosition.length })}</button>
@@ -2238,6 +2314,11 @@ export class MeshMapTab extends LitElement {
           <button class="layer-btn ${this._hideMqttNodes ? "active" : ""}"
             @click=${this._toggleHideMqtt}
             title=${t("map.layers.hide_mqtt_title")}>${t("map.layers.hide_mqtt")}</button>
+          <button class="layer-btn ${this._activeFilterCount() ? "active" : ""}"
+            @click=${() => { this._filtersOpen = !this._filtersOpen; this.requestUpdate(); }}
+            >${this._activeFilterCount()
+              ? t("map.layers.filters_count", { count: this._activeFilterCount() })
+              : t("nodes.filters.toggle")} ${this._filtersOpen ? "\u25B2" : "\u25BC"}</button>
           <input class="map-search ${this._searchMiss ? "miss" : ""}" type="search"
             list="map-search-nodes"
             placeholder=${t("map.search_placeholder")}
@@ -2451,6 +2532,31 @@ export class MeshMapTab extends LitElement {
     this.requestUpdate();
   }
 
+  _setFilter(key, value) {
+    this._filters = { ...this._filters, [key]: value };
+    lsSet("meshtastic-ui:map-filters", JSON.stringify(this._filters));
+    this._updateNodeLayer();
+    this._updateSnrLines();
+    this.requestUpdate();
+  }
+
+  _activeFilterCount() {
+    const filters = this._filters;
+    return (filters.lastHeard !== "all") + (filters.batteryMin > 0) + (filters.hopsMax != null) + !!filters.favorites;
+  }
+
+  /** Whether the map's filters let this node show. Same rules as the Nodes tab. */
+  _passesMapFilters(nodeId, node) {
+    if (this._hideMqttNodes && node.via_mqtt) return false;
+    const filters = this._filters;
+    const maxAge = { "1h": 3600000, "6h": 21600000, "24h": 86400000, "7d": 604800000 }[filters.lastHeard];
+    if (maxAge && !(node._last_seen && Date.now() - new Date(node._last_seen).getTime() <= maxAge)) return false;
+    if (filters.batteryMin > 0 && !(parseFloat(node.battery) >= filters.batteryMin)) return false;
+    if (filters.hopsMax != null && !(parseFloat(node.hops) <= filters.hopsMax)) return false;
+    if (filters.favorites && !(this.favoriteNodes || []).includes(nodeId)) return false;
+    return true;
+  }
+
   _toggleAddWaypoint() {
     this._addingWaypoint = !this._addingWaypoint;
   }
@@ -2619,7 +2725,7 @@ export class MeshMapTab extends LitElement {
     const bounds = [];
 
     for (const [nodeId, node] of Object.entries(this.nodes)) {
-      if (this._hideMqttNodes && node.via_mqtt) continue;
+      if (!this._passesMapFilters(nodeId, node)) continue;
       const lat = parseFloat(node.latitude);
       const lon = parseFloat(node.longitude);
       if (isNaN(lat) || isNaN(lon) || (lat === 0 && lon === 0)) continue;
@@ -2659,8 +2765,8 @@ export class MeshMapTab extends LitElement {
 
   /** [id, node] pairs that currently have a marker on the map. */
   _searchableNodes() {
-    return Object.entries(this.nodes || {}).filter(([, n]) => {
-      if (this._hideMqttNodes && n.via_mqtt) return false;
+    return Object.entries(this.nodes || {}).filter(([id, n]) => {
+      if (!this._passesMapFilters(id, n)) return false;
       const lat = parseFloat(n.latitude);
       const lon = parseFloat(n.longitude);
       return !isNaN(lat) && !isNaN(lon) && !(lat === 0 && lon === 0);
@@ -2744,7 +2850,7 @@ export class MeshMapTab extends LitElement {
     // Get positions for all nodes
     const nodePositions = {};
     for (const [nodeId, node] of Object.entries(this.nodes)) {
-      if (this._hideMqttNodes && node.via_mqtt) continue;
+      if (!this._passesMapFilters(nodeId, node)) continue;
       const lat = parseFloat(node.latitude);
       const lon = parseFloat(node.longitude);
       if (!isNaN(lat) && !isNaN(lon) && !(lat === 0 && lon === 0)) {

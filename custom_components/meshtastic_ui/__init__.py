@@ -21,6 +21,7 @@ from .const import (
     CONF_BLE_PIN,
     CONF_CONNECTION_TYPE,
     CONF_ENABLE_BLUETOOTH,
+    CONF_AUTO_REQUEST_NODEINFO,
     CONF_MONITORED_NODES,
     CONF_SERIAL_DEV_PATH,
     CONF_TCP_HOSTNAME,
@@ -45,7 +46,12 @@ from .ble_channels import BleChannelManager
 from .entity import monitored_node_ids, node_device_identifier
 from .frontend import async_register_panel, async_unregister_panel
 from .services import async_setup_services
-from .store import MeshtasticUiStore, TimeSeriesStore, normalize_node_id
+from .store import (
+    MeshtasticUiStore,
+    TimeSeriesStore,
+    normalize_node_id,
+    traceroute_snr_to_db,
+)
 from .telemetry import extract_telemetry
 from .websocket_api import async_register_websocket_api
 
@@ -571,7 +577,11 @@ def _register_radio_callbacks(
 
             # Auto-request node info for nameless nodes (with cooldown).
             existing = store.get_nodes().get(sender_id, {})
-            if not existing.get("name"):
+            entry = hass.config_entries.async_get_entry(entry_id)
+            auto_request = entry is not None and entry.options.get(
+                CONF_AUTO_REQUEST_NODEINFO, False
+            )
+            if auto_request and not existing.get("name"):
                 now = time.time()
                 cooldowns = ed.get("nodeinfo_cooldowns", {})
                 last_req = cooldowns.get(sender_id, 0)
@@ -951,8 +961,9 @@ def _handle_traceroute(
         "to": to_id,
         "route": route_ids,
         "route_back": route_back_ids,
-        "snr_towards": list(snr_towards),
-        "snr_back": list(snr_back),
+        "snr_towards": traceroute_snr_to_db(snr_towards),
+        "snr_back": traceroute_snr_to_db(snr_back),
+        "snr_db": True,
     }
 
     # Store keyed by the responding node (destination of the traceroute).
@@ -1126,9 +1137,7 @@ def _migrate_entry_unique_id(
 
 def _extract_node_data(node: dict) -> dict[str, Any]:
     """Extract normalized node data from a meshtastic node dict."""
-    data: dict[str, Any] = {
-        "_last_seen": datetime.now(timezone.utc).isoformat(),
-    }
+    data: dict[str, Any] = {}
 
     # User info.
     user = node.get("user", {})
@@ -1158,12 +1167,14 @@ def _extract_node_data(node: dict) -> dict[str, Any]:
         data["hops"] = node["hopsAway"]
     if node.get("viaMqtt") is not None:
         data["via_mqtt"] = node["viaMqtt"]
-    if node.get("lastHeard") is not None:
+    # No lastHeard means the radio never heard the node with a valid clock;
+    # leave _last_seen unset rather than claim it was heard now.
+    if node.get("lastHeard"):
         try:
             data["_last_seen"] = datetime.fromtimestamp(
                 node["lastHeard"], tz=timezone.utc
             ).isoformat()
-        except (OSError, ValueError):
+        except (OSError, OverflowError, ValueError):
             pass
 
     return data

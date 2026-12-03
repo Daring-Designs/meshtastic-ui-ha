@@ -973,6 +973,7 @@ export default {
       hint: "Узлы появятся по мере их активности в сети.",
       no_matches: "Нет узлов, соответствующих фильтрам"
     },
+    count: "Показано узлов: {shown} из {total}",
     favorite: {
       add: "Добавить в избранное",
       remove: "Убрать из избранного"
@@ -1038,7 +1039,8 @@ export default {
       routes: "Маршруты",
       routes_count: "Маршруты ({count})",
       hide_mqtt: "Скрыть MQTT",
-      hide_mqtt_title: "Скрыть узлы, полученные только через MQTT"
+      hide_mqtt_title: "Скрыть узлы, полученные только через MQTT",
+      filters_count: "Фильтры ({count})"
     },
     search_placeholder: "Найти узел…",
     search_not_found: "Нет узла с координатами по запросу",

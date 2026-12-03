@@ -44,6 +44,7 @@ EVENT_DELIVERY_STATUS = f"{DOMAIN}_delivery_status"
 
 # Options: nodes that get their own HA device + entities
 CONF_MONITORED_NODES = "monitored_nodes"
+CONF_AUTO_REQUEST_NODEINFO = "auto_request_nodeinfo"
 
 # Largest text payload the firmware accepts (bytes, UTF-8)
 MAX_TEXT_BYTES = 228

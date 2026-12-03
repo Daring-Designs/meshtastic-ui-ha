@@ -112,7 +112,65 @@ class TestNodeCrud:
         nodes = store.get_nodes()
         assert "!aabbccdd" in nodes
         assert nodes["!aabbccdd"]["name"] == "Alice"
-        assert "_last_seen" in nodes["!aabbccdd"]
+        assert "_last_seen" not in nodes["!aabbccdd"]
+
+    def test_update_node_keeps_supplied_last_seen(self, store: MeshtasticUiStore):
+        heard = (datetime.now(timezone.utc) - timedelta(hours=5)).isoformat()
+        store.update_node("!aabbccdd", {"name": "Alice", "_last_seen": heard})
+        assert store.get_nodes()["!aabbccdd"]["_last_seen"] == heard
+
+    def test_update_without_last_seen_keeps_existing(self, store: MeshtasticUiStore):
+        heard = (datetime.now(timezone.utc) - timedelta(hours=5)).isoformat()
+        store.update_node("!aabbccdd", {"_last_seen": heard})
+        store.update_node("!aabbccdd", {"name": "Alice"})
+        assert store.get_nodes()["!aabbccdd"]["_last_seen"] == heard
+
+    def test_last_seen_only_moves_forward(self, store: MeshtasticUiStore):
+        now = datetime.now(timezone.utc)
+        newer = (now - timedelta(minutes=1)).isoformat()
+        older = (now - timedelta(hours=5)).isoformat()
+        store.update_node("!aabbccdd", {"_last_seen": older})
+        store.update_node("!aabbccdd", {"_last_seen": newer})
+        store.bulk_update_nodes({"!aabbccdd": {"_last_seen": older}})
+        assert store.get_nodes()["!aabbccdd"]["_last_seen"] == newer
+
+    def test_future_last_seen_clamped_to_now(self, store: MeshtasticUiStore):
+        future = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+        store.update_node("!aabbccdd", {"_last_seen": future})
+        stored = datetime.fromisoformat(store.get_nodes()["!aabbccdd"]["_last_seen"])
+        assert stored <= datetime.now(timezone.utc)
+
+    def test_bulk_update_does_not_invent_last_seen(self, store: MeshtasticUiStore):
+        store.bulk_update_nodes({"!aabbccdd": {"name": "Alice"}})
+        assert "_last_seen" not in store.get_nodes()["!aabbccdd"]
+
+    async def test_legacy_last_seen_replaced_by_radio_time(self, store: MeshtasticUiStore):
+        """Timestamps saved before the fix give way to the radio's lastHeard."""
+        now = datetime.now(timezone.utc)
+        bogus = (now - timedelta(minutes=2)).isoformat()
+        heard = (now - timedelta(days=3)).isoformat()
+        store._store.async_load.return_value = {
+            "nodes": {"!aabbccdd": {"_last_seen": bogus}, "!11223344": {"_last_seen": bogus}}
+        }
+        await store.async_load()
+        store.bulk_update_nodes({"!aabbccdd": {"_last_seen": heard}})
+        nodes = store.get_nodes()
+        assert nodes["!aabbccdd"]["_last_seen"] == heard
+        assert nodes["!11223344"]["_last_seen"] == bogus
+        assert store._data_to_save()["unverified_last_seen"] == ["!11223344"]
+
+    async def test_verified_last_seen_not_rewound_after_reload(self, store: MeshtasticUiStore):
+        now = datetime.now(timezone.utc)
+        newer = (now - timedelta(minutes=2)).isoformat()
+        store._store.async_load.return_value = {
+            "nodes": {"!aabbccdd": {"_last_seen": newer}},
+            "unverified_last_seen": [],
+        }
+        await store.async_load()
+        store.bulk_update_nodes(
+            {"!aabbccdd": {"_last_seen": (now - timedelta(days=3)).isoformat()}}
+        )
+        assert store.get_nodes()["!aabbccdd"]["_last_seen"] == newer
 
     def test_update_node_merges(self, store: MeshtasticUiStore):
         store.update_node("!aabbccdd", {"name": "Alice"})
@@ -150,7 +208,9 @@ class TestNodeCrud:
         assert store.total_nodes == 2
 
     def test_active_nodes_count(self, store: MeshtasticUiStore):
-        store.update_node("!aa", {"name": "A"})  # Sets _last_seen to now
+        store.update_node("!aa", {"name": "A"})
+        assert store.active_nodes_count == 0
+        store.update_node("!aa", {"_last_seen": datetime.now(timezone.utc).isoformat()})
         assert store.active_nodes_count == 1
 
     def test_active_nodes_excludes_old(self, store: MeshtasticUiStore):
@@ -234,6 +294,19 @@ class TestTraceroutes:
 
     def test_get_nonexistent_returns_none(self, store: MeshtasticUiStore):
         assert store.get_traceroute("!00") is None
+
+    async def test_saved_raw_snr_converted_once(self, store: MeshtasticUiStore):
+        saved = {
+            "traceroutes": {
+                "!aa": {"snr_towards": [45, -128], "snr_back": [23]},
+                "!bb": {"snr_towards": [11.25], "snr_back": [], "snr_db": True},
+            }
+        }
+        store._store.async_load.return_value = saved
+        await store.async_load()
+        assert store.get_traceroute("!aa")["snr_towards"] == [11.25, None]
+        assert store.get_traceroute("!aa")["snr_back"] == [5.75]
+        assert store.get_traceroute("!bb")["snr_towards"] == [11.25]
 
     def test_normalizes_id(self, store: MeshtasticUiStore):
         store.set_traceroute("2864434397", {"from": "!aabbccdd", "route": []})

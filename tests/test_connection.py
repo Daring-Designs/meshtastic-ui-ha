@@ -845,3 +845,32 @@ class TestBleConnection:
         conn._attempt_in_progress = True
 
         assert await conn.async_force_reconnect() is False
+
+
+class TestRequestNodeinfo:
+    """A node-info request must carry our own identity, never a blank one."""
+
+    async def test_sends_own_user(self, conn):
+        conn._interface.getMyUser.return_value = {
+            "id": "!aabbccdd",
+            "longName": "Gateway",
+            "shortName": "GW",
+            "hwModel": "HELTEC_V3",
+            "macaddr": "AQIDBAUG",
+        }
+
+        await conn.async_request_nodeinfo("!11223344")
+
+        user = conn._interface.sendData.call_args.args[0]
+        assert user.long_name == "Gateway"
+        assert user.short_name == "GW"
+        assert user.id == "!aabbccdd"
+        assert conn._interface.sendData.call_args.kwargs["wantResponse"] is True
+
+    async def test_skips_when_own_user_unknown(self, conn):
+        conn._interface.getMyUser.return_value = None
+
+        with pytest.raises(RuntimeError):
+            await conn.async_request_nodeinfo("!11223344")
+
+        conn._interface.sendData.assert_not_called()

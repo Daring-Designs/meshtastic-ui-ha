@@ -39,7 +39,10 @@ class TestMeshActiveNodesSensor:
         sensor = MeshActiveNodesSensor(store, "test_entry")
         assert sensor.native_value == 0
 
-        store.update_node("!aabbccdd", {"name": "Alice"})
+        store.update_node(
+            "!aabbccdd",
+            {"name": "Alice", "_last_seen": datetime.now(timezone.utc).isoformat()},
+        )
         assert sensor.native_value == 1
 
     def test_excludes_old_nodes(self, store: MeshtasticUiStore):

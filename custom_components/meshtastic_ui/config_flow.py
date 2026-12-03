@@ -27,6 +27,7 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from .const import (
     CONF_BLE_ADDRESS,
     CONF_BLE_PIN,
+    CONF_AUTO_REQUEST_NODEINFO,
     CONF_CONNECTION_TYPE,
     CONF_ENABLE_BLUETOOTH,
     CONF_MONITORED_NODES,
@@ -970,6 +971,10 @@ class MeshtasticUiOptionsFlow(OptionsFlow):
                 )
             ),
             vol.Required(CONF_ENABLE_BLUETOOTH, default=current_bt): bool,
+            vol.Optional(
+                CONF_AUTO_REQUEST_NODEINFO,
+                default=entry.options.get(CONF_AUTO_REQUEST_NODEINFO, False),
+            ): bool,
         }
         if is_ble:
             current_pin = entry.options.get(

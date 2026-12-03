@@ -25,6 +25,13 @@ from .const import (
 )
 
 
+def _parse_seen(value: Any) -> datetime | None:
+    try:
+        return datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def normalize_node_id(node_id: str | None) -> str:
     """Normalize a node ID to the !hex format.
 
@@ -40,6 +47,16 @@ def normalize_node_id(node_id: str | None) -> str:
         return f"!{num:08x}"
     except (ValueError, OverflowError):
         return node_id
+
+
+def traceroute_snr_to_db(raw: list[Any]) -> list[float | None]:
+    """Convert traceroute SNR values from the wire format to dB.
+
+    The radio reports them in quarter-dB steps, with -128 for unknown.
+    """
+    return [
+        None if value is None or value == -128 else value / 4 for value in raw
+    ]
 
 
 class MeshtasticUiStore:
@@ -73,6 +90,10 @@ class MeshtasticUiStore:
         self._channel_messages: dict[str, deque[dict[str, Any]]] = {}
         self._dm_messages: dict[str, deque[dict[str, Any]]] = {}
         self._nodes: dict[str, dict[str, Any]] = {}
+        # Nodes whose stored _last_seen predates the #99 fix, when every
+        # node database update stamped "now". The next real timestamp
+        # replaces it, even an older one.
+        self._unverified_last_seen: set[str] = set()
         self._messages_today: int = 0
         self._counter_date: str = ""
         self._favorite_nodes: set[str] = set()
@@ -128,6 +149,10 @@ class MeshtasticUiStore:
                 )
             else:
                 self._nodes[norm_id] = node_data
+        unverified = data.get("unverified_last_seen")
+        self._unverified_last_seen = (
+            set(self._nodes) if unverified is None else set(unverified) & set(self._nodes)
+        )
 
         # Restore daily counter.
         today = now.strftime("%Y-%m-%d")
@@ -156,6 +181,12 @@ class MeshtasticUiStore:
 
         # Restore traceroutes.
         self._traceroutes = data.get("traceroutes", {})
+        # Traceroutes saved before #96 hold raw quarter-dB SNR values.
+        for traceroute in self._traceroutes.values():
+            if not traceroute.get("snr_db"):
+                for key in ("snr_towards", "snr_back"):
+                    traceroute[key] = traceroute_snr_to_db(traceroute.get(key) or [])
+                traceroute["snr_db"] = True
 
         # Restore the replay-protection history.
         self._seen_messages.extend(data.get("seen_messages", []))
@@ -180,6 +211,7 @@ class MeshtasticUiStore:
                 eid: list(msgs) for eid, msgs in self._dm_messages.items()
             },
             "nodes": self._nodes,
+            "unverified_last_seen": sorted(self._unverified_last_seen),
             "messages_today": self._messages_today,
             "counter_date": self._counter_date,
             "favorite_nodes": list(self._favorite_nodes),
@@ -244,24 +276,44 @@ class MeshtasticUiStore:
                     return True
         return False
 
-    def update_node(self, node_id: str, data: dict[str, Any]) -> None:
-        """Update or create a node entry."""
-        node_id = normalize_node_id(node_id)
-        existing = self._nodes.get(node_id, {})
+    def _merge_node(self, node_id: str, data: dict[str, Any]) -> None:
+        """Merge data into a node entry, moving `_last_seen` forward only.
+
+        The radio's lastHeard can lag what we observed ourselves, and a radio
+        with a wrong clock can report a time in the future.
+        """
+        existing = self._nodes.setdefault(node_id, {})
+        incoming = _parse_seen(data.get("_last_seen"))
+        if incoming is not None and node_id in self._unverified_last_seen:
+            self._unverified_last_seen.discard(node_id)
+            existing.pop("_last_seen", None)
+        previous = _parse_seen(existing.get("_last_seen"))
         existing.update(data)
-        existing["_last_seen"] = datetime.now(timezone.utc).isoformat()
-        self._nodes[node_id] = existing
+        if incoming is not None:
+            incoming = min(incoming, datetime.now(timezone.utc))
+        latest = max(
+            (seen for seen in (previous, incoming) if seen is not None), default=None
+        )
+        if latest is None:
+            existing.pop("_last_seen", None)
+        else:
+            existing["_last_seen"] = latest.isoformat()
+
+    def update_node(self, node_id: str, data: dict[str, Any]) -> None:
+        """Update or create a node entry.
+
+        `_last_seen` is only set when the caller supplies it: a node
+        database update is not proof the node was just heard.
+        """
+        node_id = normalize_node_id(node_id)
+        self._merge_node(node_id, data)
         self._schedule_save()
 
     def bulk_update_nodes(self, updates: dict[str, dict[str, Any]]) -> None:
         """Bulk update or create multiple node entries efficiently."""
         for node_id, data in updates.items():
             node_id = normalize_node_id(node_id)
-            existing = self._nodes.get(node_id, {})
-            existing.update(data)
-            if "_last_seen" not in existing:
-                existing["_last_seen"] = datetime.now(timezone.utc).isoformat()
-            self._nodes[node_id] = existing
+            self._merge_node(node_id, data)
         self._schedule_save()
 
     def remove_node(self, node_id: str) -> None:
@@ -269,6 +321,7 @@ class MeshtasticUiStore:
         node_id = normalize_node_id(node_id)
         if node_id in self._nodes:
             del self._nodes[node_id]
+            self._unverified_last_seen.discard(node_id)
             self._schedule_save()
 
     def clear_messages(self, conversation_id: str | None = None) -> int:
