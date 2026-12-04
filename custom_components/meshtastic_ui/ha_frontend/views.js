@@ -1691,19 +1691,41 @@ export class MeshNodesTab extends LitElement {
 
     const col = this._sortColumn;
     const asc = this._sortAsc;
-    return entries.sort(([, a], [, b]) => {
-      let va = a[col] ?? "";
-      let vb = b[col] ?? "";
-      if (col === "battery" || col === "snr" || col === "hops" || col === "rssi") {
-        va = parseFloat(va) || 0;
-        vb = parseFloat(vb) || 0;
-      } else {
-        va = String(va).toLowerCase();
-        vb = String(vb).toLowerCase();
+    const dir = asc ? 1 : -1;
+    const numeric = ["battery", "snr", "hops", "rssi"].includes(col);
+    // Nodes with no value for the column sort last in either direction, so
+    // Unknown / blank rows don't drift through the list as the direction
+    // flips. Returned as NaN so the comparator below parks them at the end.
+    const value = (nodeId, node) => {
+      if (col === "_last_seen") {
+        const ts = node._last_seen ? Date.parse(node._last_seen) : NaN;
+        return Number.isNaN(ts) ? NaN : ts;
       }
-      if (va < vb) return asc ? -1 : 1;
-      if (va > vb) return asc ? 1 : -1;
-      return 0;
+      if (numeric) {
+        const num = parseFloat(node[col]);
+        return Number.isNaN(num) ? NaN : num;
+      }
+      if (col === "name") {
+        // Match the cell, which falls back to the node ID when unnamed.
+        return (node.name || nodeId).toLowerCase();
+      }
+      const str = node[col];
+      return str == null || str === "" ? NaN : String(str).toLowerCase();
+    };
+    // Node ID breaks ties so rows with equal values keep a fixed order
+    // across re-sorts, rather than reshuffling on every node update (#99).
+    return entries.sort(([idA, a], [idB, b]) => {
+      const va = value(idA, a);
+      const vb = value(idB, b);
+      const aMissing = typeof va === "number" && Number.isNaN(va);
+      const bMissing = typeof vb === "number" && Number.isNaN(vb);
+      if (aMissing || bMissing) {
+        if (aMissing && bMissing) return idA < idB ? -1 : idA > idB ? 1 : 0;
+        return aMissing ? 1 : -1;
+      }
+      if (va < vb) return -dir;
+      if (va > vb) return dir;
+      return idA < idB ? -1 : idA > idB ? 1 : 0;
     });
   }
 

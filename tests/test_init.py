@@ -18,6 +18,7 @@ from custom_components.meshtastic_ui import (
     _handle_traceroute,
     _handle_waypoint,
     _num_to_id,
+    _packet_heard_time,
 )
 from custom_components.meshtastic_ui.const import (
     DOMAIN,
@@ -99,6 +100,39 @@ class TestExtractNodeData:
     def test_no_last_heard_leaves_last_seen_unset(self):
         assert "_last_seen" not in _extract_node_data({})
         assert "_last_seen" not in _extract_node_data({"lastHeard": 0})
+
+
+# ---------------------------------------------------------------------------
+# _packet_heard_time
+# ---------------------------------------------------------------------------
+
+class TestPacketHeardTime:
+    """Tests for _packet_heard_time helper."""
+
+    def test_uses_rx_time(self):
+        rx_time = int(datetime(2025, 6, 1, tzinfo=timezone.utc).timestamp())
+        heard = _packet_heard_time({"rxTime": rx_time})
+        assert heard == datetime(2025, 6, 1, tzinfo=timezone.utc)
+
+    def test_no_rx_time_uses_now(self):
+        before = datetime.now(timezone.utc)
+        heard = _packet_heard_time({})
+        assert before <= heard <= datetime.now(timezone.utc)
+
+    def test_future_rx_time_clamped_to_now(self):
+        future = int(datetime.now(timezone.utc).timestamp()) + 86400
+        heard = _packet_heard_time({"rxTime": future})
+        assert heard <= datetime.now(timezone.utc)
+
+    def test_invalid_rx_time_falls_back_to_now(self):
+        before = datetime.now(timezone.utc)
+        heard = _packet_heard_time({"rxTime": 10**20})
+        assert before <= heard <= datetime.now(timezone.utc)
+
+    def test_zero_rx_time_uses_now(self):
+        before = datetime.now(timezone.utc)
+        heard = _packet_heard_time({"rxTime": 0})
+        assert before <= heard <= datetime.now(timezone.utc)
 
 
 # ---------------------------------------------------------------------------

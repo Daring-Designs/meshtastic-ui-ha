@@ -499,7 +499,7 @@ def _register_radio_callbacks(
             sender_id = normalize_node_id(sender_id)
         if sender_id:
             node_update: dict[str, Any] = {
-                "_last_seen": datetime.now(timezone.utc).isoformat(),
+                "_last_seen": _packet_heard_time(packet).isoformat(),
                 **payload_update,
             }
             snr = packet.get("rxSnr", packet.get("snr"))
@@ -1115,3 +1115,21 @@ def _extract_position(position: dict[str, Any]) -> dict[str, Any]:
 def _num_to_id(node_num: int) -> str:
     """Convert a numeric node ID to the !hex format."""
     return f"!{node_num:08x}"
+
+
+def _packet_heard_time(packet: dict) -> datetime:
+    """When the gateway heard a packet, from its rxTime, else now.
+
+    The radio replays queued packets on connect. Stamping those as "now"
+    put every sender at the connect time; rxTime is the real reception
+    time. Clamped to now so a radio clock set ahead can't post a future
+    time (#99).
+    """
+    now = datetime.now(timezone.utc)
+    rx_time = packet.get("rxTime")
+    if rx_time:
+        try:
+            return min(datetime.fromtimestamp(rx_time, tz=timezone.utc), now)
+        except (OSError, OverflowError, ValueError):
+            pass
+    return now
